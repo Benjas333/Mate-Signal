@@ -11,7 +11,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -32,6 +31,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Random;
+import java.util.function.Consumer;
 
 @Mod("matesignal")
 public class MateSignal {
@@ -61,10 +61,12 @@ public class MateSignal {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, Config.SPEC);
         ModLoadingContext.get().registerExtensionPoint(ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new MateSignalConfigScreen(parent)));
-        TickEvent.ClientTickEvent.Post.BUS.addListener(this::onClientTick);
+        registerClientTickListener();
     }
 
-    private void onClientTick(TickEvent.ClientTickEvent.Post e) {
+    private void onClientTick(TickEvent.ClientTickEvent e) {
+        if (isOldStartPhase(e)) return;
+
         Minecraft mc = Minecraft.getInstance();
         Player p = mc.player;
         Level level = mc.level;
@@ -159,10 +161,10 @@ public class MateSignal {
             double d2 = en.distanceToSqr(p);
             if (d2 > r2) continue;
 
-            ResourceLocation rid = ForgeRegistries.ENTITY_TYPES.getKey(type);
+            Object rid = ForgeRegistries.ENTITY_TYPES.getKey(type);
             if (rid == null) continue;
             String typeId = rid.toString();
-            String name = rid.getPath();
+            String name = pathFromId(typeId);
 
             if (!allow.isEmpty()) {
                 String ln = name.toLowerCase(Locale.ROOT);
@@ -225,6 +227,42 @@ public class MateSignal {
         if (last == now) return false;
         if (last < now) return last < threshold && now >= threshold;
         return last < threshold || now >= threshold;
+    }
+
+    private static String pathFromId(String id) {
+        int separator = id.indexOf(':');
+        return separator >= 0 ? id.substring(separator + 1) : id;
+    }
+
+    private static boolean isOldStartPhase(Object event) {
+        try {
+            Object phase = event.getClass().getField("phase").get(event);
+            return "START".equals(String.valueOf(phase));
+        } catch (ReflectiveOperationException ignored) {
+            return false;
+        }
+    }
+
+    private void registerClientTickListener() {
+        Consumer<Object> listener = event -> {
+            if (event instanceof TickEvent.ClientTickEvent tick) onClientTick(tick);
+        };
+
+        if (registerStaticBusListener("net.minecraftforge.event.TickEvent$ClientTickEvent$Post", "BUS", listener)) return;
+        registerStaticBusListener("net.minecraftforge.common.MinecraftForge", "EVENT_BUS", listener);
+    }
+
+    private static boolean registerStaticBusListener(String ownerClass, String fieldName, Consumer<Object> listener) {
+        try {
+            Object bus = Class.forName(ownerClass).getField(fieldName).get(null);
+            for (var method : bus.getClass().getMethods()) {
+                if (method.getName().equals("addListener") && method.getParameterCount() == 1) {
+                    method.invoke(bus, listener);
+                    return true;
+                }
+            }
+        } catch (ReflectiveOperationException ignored) {}
+        return false;
     }
 
     private static void send(String json) {

@@ -7,7 +7,6 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -123,7 +122,7 @@ public class MateSignalConfigScreen extends Screen {
         List<EntityType<?>> all = new ArrayList<>(ForgeRegistries.ENTITY_TYPES.getValues());
         all.removeIf(t -> t.getCategory() != MobCategory.MONSTER);
         all.sort(Comparator.comparing(t -> {
-            ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(t);
+            Object id = ForgeRegistries.ENTITY_TYPES.getKey(t);
             return id == null ? "" : id.toString();
         }));
 
@@ -132,10 +131,10 @@ public class MateSignalConfigScreen extends Screen {
         if (cfg != null) for (String s : cfg) if (s != null && !s.isBlank()) enabled.add(s.toLowerCase(Locale.ROOT));
 
         for (EntityType<?> t : all) {
-            ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(t);
+            Object id = ForgeRegistries.ENTITY_TYPES.getKey(t);
             if (id == null) continue;
             String full = id.toString();
-            String name = id.getPath();
+            String name = pathFromId(full);
             boolean sel = enabled.isEmpty() ? ("minecraft:creeper".equals(full) || "minecraft:zombie".equals(full)) : enabled.contains(full) || enabled.contains(name);
             CycleButton<Boolean> toggle = CycleButton.onOffBuilder(sel).displayOnlyValue().create(0, 0, 64, 18, Component.literal(""), (b, val) -> {});
             addRenderableWidget(toggle);
@@ -149,12 +148,6 @@ public class MateSignalConfigScreen extends Screen {
 
         layoutForCurrentView();
         updateVisibility();
-        clampScroll();
-    }
-
-    public void resize(Minecraft mc, int w, int h) {
-        super.resize(mc, w, h);
-        layoutForCurrentView();
         clampScroll();
     }
 
@@ -480,5 +473,10 @@ public class MateSignalConfigScreen extends Screen {
             this.name = name;
             this.toggle = toggle;
         }
+    }
+
+    private static String pathFromId(String id) {
+        int separator = id.indexOf(':');
+        return separator >= 0 ? id.substring(separator + 1) : id;
     }
 }

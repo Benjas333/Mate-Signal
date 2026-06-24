@@ -5,11 +5,34 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0.36,6.2)'
 }
 
+import org.gradle.internal.os.OperatingSystem
+
+def minecraftBuildTargets = [
+        '1.21'   : [forge: '51.0.33', loader: '51', pack: '34'],
+        '1.21.1' : [forge: '52.1.2',  loader: '52', pack: '34'],
+        '1.21.3' : [forge: '53.1.2',  loader: '53', pack: '42'],
+        '1.21.4' : [forge: '54.1.6',  loader: '54', pack: '46'],
+        '1.21.5' : [forge: '55.0.24', loader: '55', pack: '55'],
+        '1.21.6' : [forge: '56.0.9',  loader: '56', pack: '63'],
+        '1.21.7' : [forge: '57.0.3',  loader: '57', pack: '64'],
+        '1.21.8' : [forge: '58.0.3',  loader: '58', pack: '64'],
+        '1.21.9' : [forge: '59.0.3',  loader: '59', pack: '69'],
+        '1.21.10': [forge: '60.0.12', loader: '60', pack: '85'],
+        '1.21.11': [forge: '61.0.0',  loader: '61', pack: '86'],
+]
+
+def allMinecraftVersions = minecraftBuildTargets.keySet() as List
+
 version = mod_version
 group = mod_group_id
 
 base {
     archivesName = mod_id
+}
+
+tasks.named('jar', Jar) {
+    archiveBaseName = mod_id
+    archiveVersion = "${mod_version}+mc${minecraft_version}"
 }
 
 // Mojang ships Java 21 to end users in 1.20.5+, so your mod should target Java 21.
@@ -69,7 +92,9 @@ minecraft {
             property 'forge.logging.console.level', 'debug'
 
             // Recommended for development - enables more descriptive errors at the cost of slower startup and registration.
-            property 'eventbus.api.strictRuntimeChecks', 'true'
+            if ((loader_version_range =~ /\d+/)[0].toInteger() >= 56) {
+                property 'eventbus.api.strictRuntimeChecks', 'true'
+            }
 
 //            arg "-mixin.config=${mod_id}.mixins.json"
         }
@@ -142,10 +167,10 @@ dependencies {
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
-    // Forge 1.21.6+ uses EventBus 7, which shifts most of its runtime validation to compile-time via an annotation processor
-    // to improve performance in production environments. This line is required to enable said compile-time validation
-    // in your development environment, helping you catch issues early.
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0-beta.12'
+    if ((loader_version_range =~ /\d+/)[0].toInteger() >= 56) {
+        // Forge 1.21.6+ uses EventBus 7, which shifts most runtime validation to compile-time.
+        annotationProcessor 'net.minecraftforge:eventbus-validator:7.0-beta.12'
+    }
 
     // Example mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
@@ -172,6 +197,7 @@ tasks.named('processResources', ProcessResources) {
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,
             loader_version_range: loader_version_range,
+            pack_format: findProperty('pack_format') ?: '34',
             mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
             mod_authors: mod_authors, mod_description: mod_description,
     ]
@@ -180,6 +206,50 @@ tasks.named('processResources', ProcessResources) {
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]
     }
+}
+
+def gradleExecutable = OperatingSystem.current().isWindows() ? 'gradlew.bat' : './gradlew'
+def multiversionOutputDir = layout.projectDirectory.dir('dist/minecraft')
+
+def registerMinecraftBuild = { String mcVersion ->
+    def target = minecraftBuildTargets[mcVersion]
+    def taskSuffix = mcVersion.replace('.', '')
+
+    tasks.register("buildMinecraft${taskSuffix}", Exec) {
+        group = 'build'
+        description = "Builds ${mod_name} for Minecraft ${mcVersion}."
+        commandLine gradleExecutable,
+                'clean',
+                'build',
+                "-Pminecraft_version=${mcVersion}",
+                "-Pmapping_version=${mcVersion}",
+                "-Pforge_version=${target.forge}",
+                "-Ploader_version_range=[${target.loader},)",
+                "-Pforge_version_range=[${target.loader},)",
+                '-Pminecraft_version_range=[1.21,1.22)',
+                "-Ppack_format=${target.pack}"
+
+        doLast {
+            copy {
+                from layout.buildDirectory.dir('libs')
+                into multiversionOutputDir
+                include "${mod_id}-${mod_version}+mc${mcVersion}.jar"
+            }
+        }
+    }
+}
+
+allMinecraftVersions.each(registerMinecraftBuild)
+
+def allMinecraftBuildTaskNames = allMinecraftVersions.collect { "buildMinecraft${it.replace('.', '')}" }
+allMinecraftBuildTaskNames.eachWithIndex { taskName, index ->
+    if (index > 0) tasks.named(taskName) { mustRunAfter allMinecraftBuildTaskNames[index - 1] }
+}
+
+tasks.register('buildMinecraftVersions') {
+    group = 'build'
+    description = 'Builds jars for every configured Minecraft 1.21.x target.'
+    dependsOn allMinecraftBuildTaskNames
 }
 
 // Example for how to get properties into the manifest for reading at runtime.

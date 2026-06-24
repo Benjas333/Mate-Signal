@@ -1,25 +1,25 @@
 modLoader="javafml"
-loaderVersion="[51,)"
-license="MIT"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
 
 [[mods]]
-modId="matesignal"
-version="1.0.0"
-displayName="MateSignal"
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
 logoFile="pack.png"
-description='''This enables cross-interaction between MateEngine and Minecraft. When activated, it shows cute messages during key moments: when day or night begins, when a dangerous mob is nearby, when your health or hunger is low, when you craft something, die, the weather changes, or you go to sleep.'''
-authors="Shiny"
+description='''${mod_description}'''
+authors="${mod_authors}"
 
 [[dependencies.matesignal]]
 modId="forge"
 mandatory=true
-versionRange="[51,)"
+versionRange="${forge_version_range}"
 ordering="NONE"
 side="CLIENT"
 
 [[dependencies.matesignal]]
 modId="minecraft"
 mandatory=true
-versionRange="[1.21,1.22)"
+versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="CLIENT"

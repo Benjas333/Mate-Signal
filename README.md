@@ -48,6 +48,18 @@ This project does not include any advertisements or paid content.
 
 ---
 
+## Building
+
+Build every configured Minecraft 1.21.x target:
+
+```bash
+./gradlew buildMinecraftVersions
+```
+
+Generated jars are collected in `dist/minecraft`.
+
+---
+
 ## Screenshots
 
 ![Screenshot 1](https://media.forgecdn.net/attachments/description/null/description_92b5c6bb-e82c-4c4a-ab3b-79572ffd0501.jpg)  
